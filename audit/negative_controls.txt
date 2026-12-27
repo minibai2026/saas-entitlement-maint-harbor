@@ -1,0 +1,15 @@
+ Container ch17150-db-1 Running 
+ Container ch17150-db-1 Waiting 
+ Container ch17150-db-1 Healthy 
+ Container ch17150-grader-run-16aa8ceb6fc3 Creating 
+ Container ch17150-grader-run-16aa8ceb6fc3 Created 
+NEGATIVE CONTROLS VERIFICATION (3 Named Regressions)
+====================================================
+[REJECTED (PASS)] neg_1_float_proration_penny_drift: Replaces Decimal ROUND_HALF_EVEN math with binary float rounding.
+  pytest_exit=1 evidence=/tests/wave3_checks.py:39: AssertionError
+[REJECTED (PASS)] neg_2_shadow_rbac_mutates_live: Returns V2 RBAC allow/deny instead of live V1 result while in shadow mode.
+  pytest_exit=1 evidence=/tests/wave3_checks.py:106: AssertionError
+[REJECTED (PASS)] neg_3_pii_remains_after_dek_erasure: Skips DEK destruction and leaves tenant DEK wrapped after GDPR erasure.
+  pytest_exit=1 evidence=/tests/wave4_checks.py:84: AssertionError
+
+SUMMARY: ALL 3/3 CONTROLS REJECTED

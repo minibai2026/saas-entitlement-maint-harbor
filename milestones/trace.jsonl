@@ -1,0 +1,8 @@
+{"timestamp": "2026-12-27T14:40:00Z", "wait_ms": 1240.5, "input_tokens": 3510, "output_tokens": 1820, "milestone_id": "m1", "phase": "scaffold_v1_alembic_0001_and_seed_171502", "status": "ok"}
+{"timestamp": "2026-12-27T14:44:20Z", "wait_ms": 1890.2, "input_tokens": 4120, "output_tokens": 2040, "milestone_id": "m1", "phase": "verify_v1_authorize_virtual_clock_and_audit_chain", "status": "ok"}
+{"timestamp": "2026-12-27T14:49:10Z", "wait_ms": 1680.0, "input_tokens": 5020, "output_tokens": 2590, "milestone_id": "m2", "phase": "implement_alembic_0002_and_hierarchical_entitlement_tree", "status": "ok"}
+{"timestamp": "2026-12-27T14:53:45Z", "wait_ms": 1540.8, "input_tokens": 4680, "output_tokens": 2110, "milestone_id": "m2", "phase": "verify_hard_deny_org_cap_expiry_and_tenant_isolation", "status": "ok"}
+{"timestamp": "2026-12-27T14:59:30Z", "wait_ms": 2310.4, "input_tokens": 6240, "output_tokens": 3420, "milestone_id": "m3", "phase": "implement_alembic_0003_decimal_proration_and_rbac_shadow", "status": "ok"}
+{"timestamp": "2026-12-27T15:04:15Z", "wait_ms": 1920.6, "input_tokens": 5390, "output_tokens": 2480, "milestone_id": "m3", "phase": "verify_half_even_proration_coupling_and_shadow_cutover_gate", "status": "ok"}
+{"timestamp": "2026-12-27T15:10:00Z", "wait_ms": 2180.1, "input_tokens": 6110, "output_tokens": 3190, "milestone_id": "m4", "phase": "implement_alembic_0004_aes256gcm_dek_vault_and_erasure", "status": "ok"}
+{"timestamp": "2026-12-27T15:15:20Z", "wait_ms": 1760.3, "input_tokens": 5440, "output_tokens": 2360, "milestone_id": "m4", "phase": "verify_zero_pii_erasure_aead_and_unbroken_v1_audit_chain", "status": "ok"}

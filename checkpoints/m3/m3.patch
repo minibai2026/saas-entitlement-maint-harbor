@@ -1,0 +1,1271 @@
+diff --git a/environment/alembic/versions/0002_hierarchical_overrides.py b/environment/alembic/versions/0002_hierarchical_overrides.py
+new file mode 100644
+index 0000000..cab45e0
+--- /dev/null
++++ b/environment/alembic/versions/0002_hierarchical_overrides.py
+@@ -0,0 +1,55 @@
++# SPDX-License-Identifier: MIT
++"""Wave 2: Hierarchical org/workspace entitlement overrides with temporal windows and caps.
++
++Revision ID: 0002_hierarchical_overrides
++Revises: 0001_v1_baseline
++Create Date: 2026-06-15 01:00:00+00:00
++"""
++
++from __future__ import annotations
++
++import sqlalchemy as sa
++from alembic import op
++
++revision = "0002_hierarchical_overrides"
++down_revision = "0001_v1_baseline"
++branch_labels = None
++depends_on = None
++
++
++def upgrade() -> None:
++    op.create_table(
++        "entitlement_overrides",
++        sa.Column("override_id", sa.Integer(), primary_key=True, autoincrement=True),
++        sa.Column(
++            "org_id", sa.String(32), sa.ForeignKey("organizations.org_id"), nullable=False
++        ),
++        sa.Column(
++            "workspace_id",
++            sa.String(32),
++            sa.ForeignKey("workspaces.workspace_id"),
++            nullable=True,
++        ),
++        sa.Column("scope", sa.String(16), nullable=False),
++        sa.Column("feature", sa.String(64), nullable=False),
++        sa.Column("effect", sa.String(16), nullable=False),
++        sa.Column("limit_value", sa.Integer(), nullable=True),
++        sa.Column("cap_enforced", sa.Boolean(), nullable=False, server_default=sa.text("FALSE")),
++        sa.Column("effective_from", sa.DateTime(timezone=True), nullable=True),
++        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
++        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
++    )
++    op.execute(
++        "CREATE UNIQUE INDEX uq_override_org_feature "
++        "ON entitlement_overrides (org_id, feature) WHERE workspace_id IS NULL"
++    )
++    op.execute(
++        "CREATE UNIQUE INDEX uq_override_ws_feature "
++        "ON entitlement_overrides (org_id, workspace_id, feature) WHERE workspace_id IS NOT NULL"
++    )
++
++
++def downgrade() -> None:
++    op.execute("DROP INDEX IF EXISTS uq_override_ws_feature")
++    op.execute("DROP INDEX IF EXISTS uq_override_org_feature")
++    op.drop_table("entitlement_overrides")
+diff --git a/environment/alembic/versions/0003_proration_and_rbac_shadow.py b/environment/alembic/versions/0003_proration_and_rbac_shadow.py
+new file mode 100644
+index 0000000..e1b5936
+--- /dev/null
++++ b/environment/alembic/versions/0003_proration_and_rbac_shadow.py
+@@ -0,0 +1,126 @@
++# SPDX-License-Identifier: MIT
++"""Wave 3: Exact Decimal proration adjustments and zero-downtime RBAC shadow tables.
++
++Revision ID: 0003_proration_and_rbac_shadow
++Revises: 0002_hierarchical_overrides
++Create Date: 2026-06-15 02:00:00+00:00
++"""
++
++from __future__ import annotations
++
++import sqlalchemy as sa
++from alembic import op
++
++revision = "0003_proration_and_rbac_shadow"
++down_revision = "0002_hierarchical_overrides"
++branch_labels = None
++depends_on = None
++
++
++def upgrade() -> None:
++    op.add_column(
++        "organizations",
++        sa.Column("rbac_mode", sa.String(16), nullable=False, server_default="shadow"),
++    )
++    op.add_column(
++        "organizations",
++        sa.Column("rbac_policy_version", sa.Integer(), nullable=False, server_default="1"),
++    )
++    op.create_table(
++        "proration_adjustments",
++        sa.Column("adjustment_id", sa.String(64), primary_key=True),
++        sa.Column("idempotency_key", sa.String(128), nullable=False, unique=True),
++        sa.Column(
++            "org_id", sa.String(32), sa.ForeignKey("organizations.org_id"), nullable=False
++        ),
++        sa.Column("old_plan_id", sa.String(32), nullable=False),
++        sa.Column("new_plan_id", sa.String(32), nullable=False),
++        sa.Column("old_seats", sa.Integer(), nullable=False),
++        sa.Column("new_seats", sa.Integer(), nullable=False),
++        sa.Column("period_start", sa.DateTime(timezone=True), nullable=False),
++        sa.Column("period_end", sa.DateTime(timezone=True), nullable=False),
++        sa.Column("effective_at", sa.DateTime(timezone=True), nullable=False),
++        sa.Column("unused_credit_usd", sa.Numeric(12, 2), nullable=False),
++        sa.Column("new_charge_usd", sa.Numeric(12, 2), nullable=False),
++        sa.Column("net_delta_usd", sa.Numeric(12, 2), nullable=False),
++        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
++    )
++    op.create_index("ix_proration_org_period", "proration_adjustments", ["org_id", "period_start"])
++
++    op.create_table(
++        "rbac_v2_bindings",
++        sa.Column("binding_id", sa.Integer(), primary_key=True, autoincrement=True),
++        sa.Column(
++            "org_id", sa.String(32), sa.ForeignKey("organizations.org_id"), nullable=False
++        ),
++        sa.Column(
++            "workspace_id",
++            sa.String(32),
++            sa.ForeignKey("workspaces.workspace_id"),
++            nullable=False,
++        ),
++        sa.Column(
++            "principal_id",
++            sa.String(32),
++            sa.ForeignKey("principals.principal_id"),
++            nullable=False,
++        ),
++        sa.Column("role_v2", sa.String(32), nullable=False),
++        sa.Column("policy_version", sa.Integer(), nullable=False, server_default="1"),
++        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
++        sa.UniqueConstraint("org_id", "workspace_id", "principal_id", name="uq_rbac_v2_binding"),
++    )
++
++    op.create_table(
++        "rbac_shadow_diffs",
++        sa.Column("diff_id", sa.BigInteger(), primary_key=True, autoincrement=True),
++        sa.Column(
++            "org_id", sa.String(32), sa.ForeignKey("organizations.org_id"), nullable=False
++        ),
++        sa.Column("workspace_id", sa.String(32), nullable=False),
++        sa.Column("principal_id", sa.String(32), nullable=False),
++        sa.Column("feature", sa.String(64), nullable=False),
++        sa.Column("action", sa.String(32), nullable=False),
++        sa.Column("policy_version", sa.Integer(), nullable=False),
++        sa.Column("v1_allowed", sa.Boolean(), nullable=False),
++        sa.Column("v2_allowed", sa.Boolean(), nullable=False),
++        sa.Column("is_mismatch", sa.Boolean(), nullable=False),
++        sa.Column("v1_reason", sa.String(64), nullable=False),
++        sa.Column("v2_reason", sa.String(64), nullable=False),
++        sa.Column("evaluated_at", sa.DateTime(timezone=True), nullable=False),
++    )
++    op.create_index("ix_shadow_diffs_org_ver", "rbac_shadow_diffs", ["org_id", "policy_version"])
++
++    op.execute(
++        """
++        INSERT INTO rbac_v2_bindings (
++            org_id, workspace_id, principal_id, role_v2, policy_version, updated_at
++        )
++        SELECT
++            org_id,
++            workspace_id,
++            principal_id,
++            CASE legacy_role
++                WHEN 'owner' THEN 'org_owner'
++                WHEN 'admin' THEN 'workspace_admin'
++                WHEN 'member' THEN 'workspace_operator'
++                WHEN 'billing_viewer' THEN 'finance_viewer'
++                WHEN 'auditor' THEN 'security_auditor'
++                ELSE 'restricted_guest'
++            END,
++            1,
++            created_at
++        FROM principals
++        ON CONFLICT (org_id, workspace_id, principal_id) DO NOTHING
++        """
++    )
++
++
++def downgrade() -> None:
++    op.drop_index("ix_shadow_diffs_org_ver", table_name="rbac_shadow_diffs")
++    op.drop_table("rbac_shadow_diffs")
++    op.drop_table("rbac_v2_bindings")
++    op.drop_index("ix_proration_org_period", table_name="proration_adjustments")
++    op.drop_table("proration_adjustments")
++    op.drop_column("organizations", "rbac_policy_version")
++    op.drop_column("organizations", "rbac_mode")
+diff --git a/environment/app/entitlement_tree.py b/environment/app/entitlement_tree.py
+index 03316c7..6fe121c 100644
+--- a/environment/app/entitlement_tree.py
++++ b/environment/app/entitlement_tree.py
+@@ -1,5 +1,5 @@
+ # SPDX-License-Identifier: MIT
+-"""V1 baseline entitlement resolver (flat plan defaults only; Wave 2 upgrades this module)."""
++"""Wave 2 hierarchical entitlement resolver (Plan -> Org -> Workspace with caps and hard_deny)."""
+ 
+ from __future__ import annotations
+ 
+@@ -9,6 +9,8 @@ from typing import Any
+ 
+ from sqlalchemy import Connection, text
+ 
++from app.clock import parse_utc
++
+ 
+ @dataclass(frozen=True)
+ class EntitlementResolution:
+@@ -19,6 +21,16 @@ class EntitlementResolution:
+     layers: list[dict[str, Any]]
+ 
+ 
++def _is_active(
++    effective_from: datetime | None, expires_at: datetime | None, now: datetime
++) -> bool:
++    if effective_from is not None and parse_utc(effective_from) > now:
++        return False
++    if expires_at is not None and parse_utc(expires_at) <= now:
++        return False
++    return True
++
++
+ def resolve_entitlement(
+     conn: Connection,
+     *,
+@@ -27,49 +39,113 @@ def resolve_entitlement(
+     feature: str,
+     now: datetime,
+ ) -> EntitlementResolution:
+-    """V1 baseline: checks only the organization's plan default (no overrides or guards)."""
+-    _ = (workspace_id, now)
++    """Resolve effective entitlement across Plan, Organization, and Workspace layers."""
+     org_row = conn.execute(
+         text("SELECT plan_id, status FROM organizations WHERE org_id = :org_id"),
+         {"org_id": org_id},
+     ).first()
+     if org_row is None:
++        return EntitlementResolution(False, 0, "tenant_guard", "org_not_found", [])
++
++    plan_id, org_status = str(org_row[0]), str(org_row[1])
++    if org_status == "erased":
++        return EntitlementResolution(False, 0, "tenant_guard", "tenant_erased", [])
++    if org_status == "suspended":
++        return EntitlementResolution(False, 0, "tenant_guard", "tenant_suspended", [])
++
++    ws_row = conn.execute(
++        text("SELECT org_id, status FROM workspaces WHERE workspace_id = :ws_id"),
++        {"ws_id": workspace_id},
++    ).first()
++    if ws_row is None or str(ws_row[0]) != org_id:
+         return EntitlementResolution(
+-            allowed=False,
+-            effective_limit=0,
+-            winning_scope="tenant_guard",
+-            reason="org_not_found",
+-            layers=[],
++            False, 0, "tenant_guard", "cross_tenant_workspace_mismatch", []
+         )
+-    plan_id = str(org_row[0])
++
+     pf = conn.execute(
++        text(
++            "SELECT allowed, default_limit FROM plan_features "
++            "WHERE plan_id = :plan_id AND feature = :feature"
++        ),
++        {"plan_id": plan_id, "feature": feature},
++    ).first()
++    eff_allowed = bool(pf[0]) if pf is not None else False
++    eff_limit = int(pf[1]) if (pf is not None and eff_allowed) else 0
++    winning_scope = "plan"
++    reason = "plan_entitled" if eff_allowed else "plan_denied"
++    layers: list[dict[str, Any]] = [
++        {"scope": "plan", "plan_id": plan_id, "allowed": eff_allowed, "limit": eff_limit}
++    ]
++
++    org_ov = conn.execute(
+         text(
+             """
+-            SELECT allowed, default_limit
+-            FROM plan_features
+-            WHERE plan_id = :plan_id AND feature = :feature
++            SELECT effect, limit_value, cap_enforced, effective_from, expires_at
++            FROM entitlement_overrides
++            WHERE org_id = :org_id AND workspace_id IS NULL AND feature = :feature
+             """
+         ),
+-        {"plan_id": plan_id, "feature": feature},
++        {"org_id": org_id, "feature": feature},
+     ).first()
+-    if pf is None:
+-        return EntitlementResolution(
+-            allowed=False,
+-            effective_limit=0,
+-            winning_scope="plan",
+-            reason="feature_not_in_plan",
+-            layers=[],
++
++    org_hard_deny = False
++    org_cap: int | None = None
++    if org_ov is not None and _is_active(org_ov[3], org_ov[4], now):
++        effect = str(org_ov[0])
++        limit_val = int(org_ov[1]) if org_ov[1] is not None else None
++        cap_enforced = bool(org_ov[2])
++        layers.append(
++            {
++                "scope": "org",
++                "effect": effect,
++                "limit_value": limit_val,
++                "cap_enforced": cap_enforced,
++            }
+         )
+-    allowed = bool(pf[0])
+-    limit = int(pf[1]) if allowed else 0
+-    reason = "plan_entitled" if allowed else "plan_denied"
+-    return EntitlementResolution(
+-        allowed=allowed,
+-        effective_limit=limit,
+-        winning_scope="plan",
+-        reason=reason,
+-        layers=[{"scope": "plan", "plan_id": plan_id, "allowed": allowed, "limit": limit}],
+-    )
++        if effect == "hard_deny":
++            org_hard_deny = True
++            eff_allowed, eff_limit = False, 0
++            winning_scope, reason = "org", "org_hard_deny"
++        elif effect == "deny":
++            eff_allowed, eff_limit = False, 0
++            winning_scope, reason = "org", "org_override_deny"
++        else:
++            eff_allowed = True
++            if limit_val is not None:
++                eff_limit = limit_val
++            if cap_enforced and limit_val is not None:
++                org_cap = limit_val
++            winning_scope, reason = "org", "org_override_allow"
++
++    ws_ov = conn.execute(
++        text(
++            """
++            SELECT effect, limit_value, effective_from, expires_at
++            FROM entitlement_overrides
++            WHERE org_id = :org_id AND workspace_id = :ws_id AND feature = :feature
++            """
++        ),
++        {"org_id": org_id, "ws_id": workspace_id, "feature": feature},
++    ).first()
++
++    if ws_ov is not None and _is_active(ws_ov[2], ws_ov[3], now):
++        effect = str(ws_ov[0])
++        limit_val = int(ws_ov[1]) if ws_ov[1] is not None else None
++        layers.append({"scope": "workspace", "effect": effect, "limit_value": limit_val})
++        if org_hard_deny:
++            return EntitlementResolution(False, 0, "org", "org_hard_deny", layers)
++        if effect in ("deny", "hard_deny"):
++            eff_allowed, eff_limit = False, 0
++            winning_scope, reason = "workspace", "workspace_override_deny"
++        else:
++            eff_allowed = True
++            candidate = eff_limit if limit_val is None else limit_val
++            if org_cap is not None:
++                candidate = min(candidate, org_cap)
++            eff_limit = candidate
++            winning_scope, reason = "workspace", "workspace_override_allow"
++
++    return EntitlementResolution(eff_allowed, eff_limit, winning_scope, reason, layers)
+ 
+ 
+ def upsert_override(
+@@ -85,17 +161,89 @@ def upsert_override(
+     expires_at: datetime | None,
+     now: datetime,
+ ) -> dict[str, Any]:
+-    """V1 baseline does not support hierarchical overrides."""
+-    _ = (
+-        conn,
+-        org_id,
+-        workspace_id,
+-        feature,
+-        effect,
+-        limit_value,
+-        cap_enforced,
+-        effective_from,
+-        expires_at,
+-        now,
+-    )
+-    raise NotImplementedError("Wave 2 hierarchical overrides are not implemented in V1 baseline")
++    """Validate tenant ownership and upsert an org or workspace entitlement override."""
++    if limit_value is not None and limit_value < 0:
++        raise ValueError("limit_value must be non-negative")
++    org = conn.execute(
++        text("SELECT status FROM organizations WHERE org_id = :org_id"), {"org_id": org_id}
++    ).first()
++    if org is None:
++        raise KeyError(f"organization not found: {org_id}")
++
++    scope = "org"
++    if workspace_id is not None:
++        ws = conn.execute(
++            text("SELECT org_id FROM workspaces WHERE workspace_id = :ws_id"),
++            {"ws_id": workspace_id},
++        ).first()
++        if ws is None or str(ws[0]) != org_id:
++            raise PermissionError(f"workspace {workspace_id} does not belong to {org_id}")
++        scope = "workspace"
++
++    if workspace_id is None:
++        existing = conn.execute(
++            text(
++                "SELECT override_id FROM entitlement_overrides "
++                "WHERE org_id = :org_id AND workspace_id IS NULL AND feature = :feature"
++            ),
++            {"org_id": org_id, "feature": feature},
++        ).first()
++    else:
++        existing = conn.execute(
++            text(
++                "SELECT override_id FROM entitlement_overrides "
++                "WHERE org_id = :org_id AND workspace_id = :ws_id AND feature = :feature"
++            ),
++            {"org_id": org_id, "ws_id": workspace_id, "feature": feature},
++        ).first()
++
++    params = {
++        "org_id": org_id,
++        "ws_id": workspace_id,
++        "scope": scope,
++        "feature": feature,
++        "effect": effect,
++        "limit_value": limit_value,
++        "cap_enforced": cap_enforced if scope == "org" else False,
++        "effective_from": effective_from,
++        "expires_at": expires_at,
++        "updated_at": now,
++    }
++    if existing is not None:
++        params["oid"] = int(existing[0])
++        conn.execute(
++            text(
++                """
++                UPDATE entitlement_overrides
++                SET effect = :effect, limit_value = :limit_value,
++                    cap_enforced = :cap_enforced, effective_from = :effective_from,
++                    expires_at = :expires_at, updated_at = :updated_at
++                WHERE override_id = :oid
++                """
++            ),
++            params,
++        )
++    else:
++        conn.execute(
++            text(
++                """
++                INSERT INTO entitlement_overrides (
++                    org_id, workspace_id, scope, feature, effect,
++                    limit_value, cap_enforced, effective_from, expires_at, updated_at
++                ) VALUES (
++                    :org_id, :ws_id, :scope, :feature, :effect,
++                    :limit_value, :cap_enforced, :effective_from, :expires_at, :updated_at
++                )
++                """
++            ),
++            params,
++        )
++    return {
++        "org_id": org_id,
++        "workspace_id": workspace_id,
++        "scope": scope,
++        "feature": feature,
++        "effect": effect,
++        "limit_value": limit_value,
++        "cap_enforced": params["cap_enforced"],
++    }
+diff --git a/environment/app/proration_calc.py b/environment/app/proration_calc.py
+index a6962c3..b9f3d90 100644
+--- a/environment/app/proration_calc.py
++++ b/environment/app/proration_calc.py
+@@ -1,13 +1,20 @@
+ # SPDX-License-Identifier: MIT
+-"""V1 baseline proration stub (buggy float/day math; Wave 3 upgrades to exact Decimal)."""
++"""Wave 3 exact Decimal mid-cycle proration preview, idempotent apply, and reconciliation."""
+ 
+ from __future__ import annotations
+ 
++import uuid
+ from datetime import datetime
++from decimal import Decimal
+ from typing import Any
+ 
+ from sqlalchemy import Connection, text
+ 
++from app.audit_chain import append_audit_event
++from app.clock import format_utc_iso, parse_utc
++from app.proration_math import ZERO, compute_proration, monthly_rate, quantize_usd
++from app.tenant_vault import TenantErasedError
++
+ 
+ def preview_proration(
+     conn: Connection,
+@@ -17,54 +24,63 @@ def preview_proration(
+     new_seats: int,
+     effective_at: datetime,
+ ) -> dict[str, Any]:
+-    """V1 baseline uses naive float and whole-day truncation (produces penny drift)."""
++    """Compute exact second-level Decimal ROUND_HALF_EVEN proration preview."""
++    if new_seats < 1:
++        raise ValueError("new_seats must be >= 1")
++    org = conn.execute(
++        text("SELECT status FROM organizations WHERE org_id = :org_id"), {"org_id": org_id}
++    ).first()
++    if org is None:
++        raise KeyError(f"organization not found: {org_id}")
++    if str(org[0]) == "erased":
++        raise TenantErasedError(f"organization {org_id} is erased")
++
+     sub = conn.execute(
+         text(
+-            """
+-            SELECT plan_id, seats, period_start, period_end
+-            FROM subscriptions
+-            WHERE org_id = :org_id
+-            """
++            "SELECT plan_id, seats, period_start, period_end "
++            "FROM subscriptions WHERE org_id = :org_id"
+         ),
+         {"org_id": org_id},
+     ).first()
+     if sub is None:
+         raise KeyError(f"subscription not found for {org_id}")
++
++    old_plan_id, old_seats = str(sub[0]), int(sub[1])
++    period_start, period_end = parse_utc(sub[2]), parse_utc(sub[3])
++    eff_utc = parse_utc(effective_at)
++
+     old_plan = conn.execute(
+         text("SELECT monthly_price, included_seats, seat_price FROM plans WHERE plan_id = :p"),
+-        {"p": str(sub[0])},
++        {"p": old_plan_id},
+     ).first()
+     new_plan = conn.execute(
+         text("SELECT monthly_price, included_seats, seat_price FROM plans WHERE plan_id = :p"),
+         {"p": new_plan_id},
+     ).first()
+     if old_plan is None or new_plan is None:
+-        raise KeyError("plan not found")
++        raise KeyError(f"plan not found: {new_plan_id}")
+ 
+-    period_start, period_end = sub[2], sub[3]
+-    total_days = max(1, (period_end - period_start).days)
+-    rem_days = max(0, (period_end - effective_at).days)
+-    ratio = float(rem_days) / float(total_days)
+-
+-    old_rate = float(old_plan[0]) + max(0, int(sub[1]) - int(old_plan[1])) * float(old_plan[2])
+-    new_rate = float(new_plan[0]) + max(0, int(new_seats) - int(new_plan[1])) * float(new_plan[2])
+-    credit = -round(old_rate * ratio, 2)
+-    charge = round(new_rate * ratio, 2)
+-    net = round(charge + credit, 2)
++    br = compute_proration(
++        period_start=period_start,
++        period_end=period_end,
++        effective_at=eff_utc,
++        old_rate=monthly_rate(old_plan[0], int(old_plan[1]), old_plan[2], old_seats),
++        new_rate=monthly_rate(new_plan[0], int(new_plan[1]), new_plan[2], new_seats),
++    )
+     return {
+         "org_id": org_id,
+-        "old_plan_id": str(sub[0]),
++        "old_plan_id": old_plan_id,
+         "new_plan_id": new_plan_id,
+-        "old_seats": int(sub[1]),
+-        "new_seats": int(new_seats),
+-        "period_start": period_start.isoformat(),
+-        "period_end": period_end.isoformat(),
+-        "effective_at": effective_at.isoformat(),
+-        "remaining_seconds": int((period_end - effective_at).total_seconds()),
+-        "total_seconds": int((period_end - period_start).total_seconds()),
+-        "unused_credit_usd": f"{credit:.2f}",
+-        "new_charge_usd": f"{charge:.2f}",
+-        "net_delta_usd": f"{net:.2f}",
++        "old_seats": old_seats,
++        "new_seats": new_seats,
++        "period_start": format_utc_iso(period_start),
++        "period_end": format_utc_iso(period_end),
++        "effective_at": format_utc_iso(eff_utc),
++        "remaining_seconds": br.remaining_seconds,
++        "total_seconds": br.total_seconds,
++        "unused_credit_usd": f"{br.unused_credit:.2f}",
++        "new_charge_usd": f"{br.new_charge:.2f}",
++        "net_delta_usd": f"{br.net_delta:.2f}",
+         "replayed": False,
+     }
+ 
+@@ -79,12 +95,156 @@ def apply_proration(
+     idempotency_key: str,
+     now: datetime,
+ ) -> dict[str, Any]:
+-    """V1 baseline does not implement atomic idempotent proration apply."""
+-    _ = (conn, org_id, new_plan_id, new_seats, effective_at, idempotency_key, now)
+-    raise NotImplementedError("Wave 3 proration apply is not implemented in V1 baseline")
++    """Atomically apply mid-cycle plan/seat change with idempotency and invoice update."""
++    existing = conn.execute(
++        text(
++            """
++            SELECT adjustment_id, org_id, old_plan_id, new_plan_id, old_seats, new_seats,
++                   period_start, period_end, effective_at,
++                   unused_credit_usd, new_charge_usd, net_delta_usd
++            FROM proration_adjustments WHERE idempotency_key = :ikey
++            """
++        ),
++        {"ikey": idempotency_key},
++    ).first()
++    if existing is not None:
++        p_s, p_e, eff = parse_utc(existing[6]), parse_utc(existing[7]), parse_utc(existing[8])
++        return {
++            "adjustment_id": str(existing[0]),
++            "idempotency_key": idempotency_key,
++            "org_id": str(existing[1]),
++            "old_plan_id": str(existing[2]),
++            "new_plan_id": str(existing[3]),
++            "old_seats": int(existing[4]),
++            "new_seats": int(existing[5]),
++            "period_start": format_utc_iso(p_s),
++            "period_end": format_utc_iso(p_e),
++            "effective_at": format_utc_iso(eff),
++            "remaining_seconds": int((p_e - eff).total_seconds()),
++            "total_seconds": int((p_e - p_s).total_seconds()),
++            "unused_credit_usd": f"{Decimal(str(existing[9])):.2f}",
++            "new_charge_usd": f"{Decimal(str(existing[10])):.2f}",
++            "net_delta_usd": f"{Decimal(str(existing[11])):.2f}",
++            "replayed": True,
++        }
++
++    calc = preview_proration(
++        conn, org_id=org_id, new_plan_id=new_plan_id, new_seats=new_seats, effective_at=effective_at
++    )
++    adj_id = f"adj-{uuid.uuid4().hex[:16]}"
++    net_delta = Decimal(calc["net_delta_usd"])
++    conn.execute(
++        text(
++            """
++            INSERT INTO proration_adjustments (
++                adjustment_id, idempotency_key, org_id, old_plan_id, new_plan_id,
++                old_seats, new_seats, period_start, period_end, effective_at,
++                unused_credit_usd, new_charge_usd, net_delta_usd, created_at
++            ) VALUES (
++                :aid, :ikey, :org_id, :old_plan, :new_plan,
++                :old_seats, :new_seats, :p_start, :p_end, :eff_at,
++                :credit, :charge, :net, :now
++            )
++            """
++        ),
++        {
++            "aid": adj_id,
++            "ikey": idempotency_key,
++            "org_id": org_id,
++            "old_plan": calc["old_plan_id"],
++            "new_plan": new_plan_id,
++            "old_seats": calc["old_seats"],
++            "new_seats": new_seats,
++            "p_start": parse_utc(calc["period_start"]),
++            "p_end": parse_utc(calc["period_end"]),
++            "eff_at": parse_utc(calc["effective_at"]),
++            "credit": Decimal(calc["unused_credit_usd"]),
++            "charge": Decimal(calc["new_charge_usd"]),
++            "net": net_delta,
++            "now": now,
++        },
++    )
++    conn.execute(
++        text(
++            "UPDATE subscriptions SET plan_id = :p, seats = :s, updated_at = :now "
++            "WHERE org_id = :org_id"
++        ),
++        {"p": new_plan_id, "s": new_seats, "now": now, "org_id": org_id},
++    )
++    conn.execute(
++        text("UPDATE organizations SET plan_id = :p WHERE org_id = :org_id"),
++        {"p": new_plan_id, "org_id": org_id},
++    )
++    inv = conn.execute(
++        text(
++            "SELECT invoice_id, subtotal_usd, proration_delta_usd "
++            "FROM invoices WHERE org_id = :org_id AND status = 'open' "
++            "ORDER BY period_start DESC LIMIT 1"
++        ),
++        {"org_id": org_id},
++    ).first()
++    if inv is not None:
++        new_pror = quantize_usd(Decimal(str(inv[2])) + net_delta)
++        new_tot = quantize_usd(Decimal(str(inv[1])) + new_pror)
++        conn.execute(
++            text(
++                "UPDATE invoices SET proration_delta_usd = :pd, total_usd = :tot "
++                "WHERE invoice_id = :i"
++            ),
++            {"pd": new_pror, "tot": new_tot, "i": str(inv[0])},
++        )
++    append_audit_event(
++        conn,
++        org_id=org_id,
++        event_type="PRORATION_APPLY",
++        reason="plan_change_prorated",
++        created_at=now,
++        payload={
++            "adjustment_id": adj_id,
++            "idempotency_key": idempotency_key,
++            "old_plan_id": calc["old_plan_id"],
++            "new_plan_id": new_plan_id,
++            "net_delta_usd": calc["net_delta_usd"],
++        },
++    )
++    calc["adjustment_id"] = adj_id
++    calc["idempotency_key"] = idempotency_key
++    return calc
+ 
+ 
+ def reconcile_org_invoice(conn: Connection, *, org_id: str) -> dict[str, Any]:
+-    """V1 baseline does not implement invoice proration reconciliation."""
+-    _ = (conn, org_id)
+-    raise NotImplementedError("Wave 3 invoice reconciliation is not implemented in V1 baseline")
++    """Verify exact Decimal parity between open invoice and persisted proration adjustments."""
++    inv = conn.execute(
++        text(
++            "SELECT invoice_id, period_start, period_end, subtotal_usd, "
++            "proration_delta_usd, total_usd "
++            "FROM invoices WHERE org_id = :org_id AND status = 'open' "
++            "ORDER BY period_start DESC LIMIT 1"
++        ),
++        {"org_id": org_id},
++    ).first()
++    if inv is None:
++        raise KeyError(f"open invoice not found for {org_id}")
++    adj_rows = conn.execute(
++        text(
++            "SELECT net_delta_usd FROM proration_adjustments "
++            "WHERE org_id = :org_id AND period_start = :ps AND period_end = :pe"
++        ),
++        {"org_id": org_id, "ps": inv[1], "pe": inv[2]},
++    ).fetchall()
++    adj_sum = quantize_usd(sum((Decimal(str(r[0])) for r in adj_rows), ZERO))
++    inv_sub = quantize_usd(Decimal(str(inv[3])))
++    inv_pror = quantize_usd(Decimal(str(inv[4])))
++    inv_tot = quantize_usd(Decimal(str(inv[5])))
++    pror_drift = quantize_usd(inv_pror - adj_sum)
++    tot_drift = quantize_usd(inv_tot - (inv_sub + adj_sum))
++    return {
++        "org_id": org_id,
++        "invoice_id": str(inv[0]),
++        "adjustment_count": len(adj_rows),
++        "adjustments_sum_usd": f"{adj_sum:.2f}",
++        "invoice_proration_delta_usd": f"{inv_pror:.2f}",
++        "invoice_total_usd": f"{inv_tot:.2f}",
++        "drift_usd": f"{pror_drift:.2f}",
++        "reconciled": pror_drift == ZERO and tot_drift == ZERO,
++    }
+diff --git a/environment/app/proration_math.py b/environment/app/proration_math.py
+new file mode 100644
+index 0000000..53271f6
+--- /dev/null
++++ b/environment/app/proration_math.py
+@@ -0,0 +1,63 @@
++# SPDX-License-Identifier: MIT
++"""Pure Decimal (ROUND_HALF_EVEN) proration math helpers (zero float arithmetic)."""
++
++from __future__ import annotations
++
++from dataclasses import dataclass
++from datetime import datetime
++from decimal import ROUND_HALF_EVEN, Decimal
++from typing import Any
++
++CENT = Decimal("0.01")
++ZERO = Decimal("0.00")
++
++
++@dataclass(frozen=True)
++class ProrationBreakdown:
++    remaining_seconds: int
++    total_seconds: int
++    unused_credit: Decimal
++    new_charge: Decimal
++    net_delta: Decimal
++
++
++def quantize_usd(amount: Decimal) -> Decimal:
++    """Quantize a Decimal amount to 2 decimal places using Banker's Rounding."""
++    q = amount.quantize(CENT, rounding=ROUND_HALF_EVEN)
++    return ZERO if q == ZERO else q
++
++
++def monthly_rate(
++    monthly_price: Any, included_seats: int, seat_price: Any, seats: int
++) -> Decimal:
++    """Compute exact monthly rate in USD for plan base price plus overage seats."""
++    extra = Decimal(max(0, seats - included_seats))
++    return Decimal(str(monthly_price)) + extra * Decimal(str(seat_price))
++
++
++def compute_proration(
++    *,
++    period_start: datetime,
++    period_end: datetime,
++    effective_at: datetime,
++    old_rate: Decimal,
++    new_rate: Decimal,
++) -> ProrationBreakdown:
++    """Compute exact second-level unused credit, new charge, and net delta."""
++    if effective_at < period_start or effective_at >= period_end:
++        raise ValueError("effective_at must fall within [period_start, period_end)")
++    total_seconds = int((period_end - period_start).total_seconds())
++    remaining_seconds = int((period_end - effective_at).total_seconds())
++    total_dec = Decimal(total_seconds)
++    rem_dec = Decimal(remaining_seconds)
++
++    unused_credit = quantize_usd(-(old_rate * rem_dec / total_dec))
++    new_charge = quantize_usd(new_rate * rem_dec / total_dec)
++    net_delta = quantize_usd(new_charge + unused_credit)
++    return ProrationBreakdown(
++        remaining_seconds=remaining_seconds,
++        total_seconds=total_seconds,
++        unused_credit=unused_credit,
++        new_charge=new_charge,
++        net_delta=net_delta,
++    )
+diff --git a/environment/app/rbac_policy.py b/environment/app/rbac_policy.py
+new file mode 100644
+index 0000000..af3af07
+--- /dev/null
++++ b/environment/app/rbac_policy.py
+@@ -0,0 +1,142 @@
++# SPDX-License-Identifier: MIT
++"""V1 legacy and V2 fine-grained RBAC role permission matrices, evaluators, and bindings."""
++
++from __future__ import annotations
++
++from dataclasses import dataclass
++from datetime import datetime
++from typing import Any
++
++from sqlalchemy import Connection, text
++
++LEGACY_ROLE_ACTIONS: dict[str, frozenset[str]] = {
++    "owner": frozenset({"read", "write", "admin", "billing", "export"}),
++    "admin": frozenset({"read", "write", "admin", "export"}),
++    "member": frozenset({"read", "write"}),
++    "billing_viewer": frozenset({"read", "billing"}),
++    "auditor": frozenset({"read", "export"}),
++}
++
++V2_ROLE_ACTIONS: dict[str, frozenset[str]] = {
++    "org_owner": frozenset({"read", "write", "admin", "billing", "export"}),
++    "workspace_admin": frozenset({"read", "write", "admin", "export"}),
++    "workspace_operator": frozenset({"read", "write"}),
++    "finance_viewer": frozenset({"read", "billing"}),
++    "security_auditor": frozenset({"read", "export"}),
++    "restricted_guest": frozenset({"read"}),
++}
++
++
++@dataclass(frozen=True)
++class RbacDecision:
++    allowed: bool
++    reason: str
++    mode: str
++
++
++def evaluate_legacy_rbac(
++    conn: Connection,
++    *,
++    org_id: str,
++    workspace_id: str,
++    principal_id: str,
++    action: str,
++) -> RbacDecision:
++    """Evaluate legacy V1 principal role permissions."""
++    row = conn.execute(
++        text(
++            "SELECT legacy_role FROM principals "
++            "WHERE principal_id = :pid AND org_id = :org_id AND workspace_id = :ws_id"
++        ),
++        {"pid": principal_id, "org_id": org_id, "ws_id": workspace_id},
++    ).first()
++    if row is None:
++        return RbacDecision(False, "principal_not_in_workspace", "legacy")
++    role = str(row[0])
++    if action in LEGACY_ROLE_ACTIONS.get(role, frozenset()):
++        return RbacDecision(True, f"rbac_v1_{role}", "legacy")
++    return RbacDecision(False, "rbac_v1_denied", "legacy")
++
++
++def evaluate_v2_rbac(
++    conn: Connection,
++    *,
++    org_id: str,
++    workspace_id: str,
++    principal_id: str,
++    action: str,
++) -> RbacDecision:
++    """Evaluate V2 fine-grained RBAC binding permissions."""
++    row = conn.execute(
++        text(
++            "SELECT role_v2 FROM rbac_v2_bindings "
++            "WHERE org_id = :org_id AND workspace_id = :ws_id AND principal_id = :pid"
++        ),
++        {"org_id": org_id, "ws_id": workspace_id, "pid": principal_id},
++    ).first()
++    if row is None:
++        return RbacDecision(False, "rbac_v2_no_binding", "v2")
++    role_v2 = str(row[0])
++    if action in V2_ROLE_ACTIONS.get(role_v2, frozenset()):
++        return RbacDecision(True, f"rbac_v2_{role_v2}", "v2")
++    return RbacDecision(False, "rbac_v2_denied", "v2")
++
++
++def upsert_v2_binding(
++    conn: Connection,
++    *,
++    org_id: str,
++    workspace_id: str,
++    principal_id: str,
++    role_v2: str,
++    now: datetime,
++) -> dict[str, Any]:
++    """Update V2 RBAC role binding and bump org rbac_policy_version."""
++    org = conn.execute(
++        text("SELECT rbac_policy_version FROM organizations WHERE org_id = :org_id"),
++        {"org_id": org_id},
++    ).first()
++    if org is None:
++        raise KeyError(f"organization not found: {org_id}")
++    principal = conn.execute(
++        text("SELECT org_id, workspace_id FROM principals WHERE principal_id = :pid"),
++        {"pid": principal_id},
++    ).first()
++    if principal is None:
++        raise KeyError(f"principal not found: {principal_id}")
++    if str(principal[0]) != org_id or str(principal[1]) != workspace_id:
++        raise PermissionError("principal does not belong to target org/workspace")
++
++    new_ver = int(org[0]) + 1
++    conn.execute(
++        text("UPDATE organizations SET rbac_policy_version = :v WHERE org_id = :org_id"),
++        {"v": new_ver, "org_id": org_id},
++    )
++    conn.execute(
++        text(
++            """
++            INSERT INTO rbac_v2_bindings (
++                org_id, workspace_id, principal_id, role_v2, policy_version, updated_at
++            ) VALUES (:org_id, :ws_id, :pid, :role_v2, :ver, :now)
++            ON CONFLICT (org_id, workspace_id, principal_id) DO UPDATE
++            SET role_v2 = EXCLUDED.role_v2,
++                policy_version = EXCLUDED.policy_version,
++                updated_at = EXCLUDED.updated_at
++            """
++        ),
++        {
++            "org_id": org_id,
++            "ws_id": workspace_id,
++            "pid": principal_id,
++            "role_v2": role_v2,
++            "ver": new_ver,
++            "now": now,
++        },
++    )
++    return {
++        "org_id": org_id,
++        "workspace_id": workspace_id,
++        "principal_id": principal_id,
++        "role_v2": role_v2,
++        "policy_version": new_ver,
++    }
+diff --git a/environment/app/rbac_shadow.py b/environment/app/rbac_shadow.py
+index 2b07983..f5a6d20 100644
+--- a/environment/app/rbac_shadow.py
++++ b/environment/app/rbac_shadow.py
+@@ -1,64 +1,34 @@
+ # SPDX-License-Identifier: MIT
+-"""V1 baseline RBAC evaluator (legacy roles only; Wave 3 adds zero-downtime shadow diffing)."""
++"""Wave 3 zero-downtime RBAC shadow evaluator, parity gate, cutover, and rollback."""
+ 
+ from __future__ import annotations
+ 
+-from dataclasses import dataclass
+ from datetime import datetime
+ from typing import Any
+ 
+ from sqlalchemy import Connection, text
+ 
+-LEGACY_ROLE_ACTIONS: dict[str, frozenset[str]] = {
+-    "owner": frozenset({"read", "write", "admin", "billing", "export"}),
+-    "admin": frozenset({"read", "write", "admin", "export"}),
+-    "member": frozenset({"read", "write"}),
+-    "billing_viewer": frozenset({"read", "billing"}),
+-    "auditor": frozenset({"read", "export"}),
+-}
+-
+-V2_ROLE_ACTIONS: dict[str, frozenset[str]] = {
+-    "org_owner": frozenset({"read", "write", "admin", "billing", "export"}),
+-    "workspace_admin": frozenset({"read", "write", "admin", "export"}),
+-    "workspace_operator": frozenset({"read", "write"}),
+-    "finance_viewer": frozenset({"read", "billing"}),
+-    "security_auditor": frozenset({"read", "export"}),
+-    "restricted_guest": frozenset({"read"}),
+-}
+-
+-
+-@dataclass(frozen=True)
+-class RbacDecision:
+-    allowed: bool
+-    reason: str
+-    mode: str
+-
+-
+-def evaluate_legacy_rbac(
+-    conn: Connection,
+-    *,
+-    org_id: str,
+-    workspace_id: str,
+-    principal_id: str,
+-    action: str,
+-) -> RbacDecision:
+-    """Evaluate legacy V1 principal role permissions."""
+-    row = conn.execute(
+-        text(
+-            """
+-            SELECT legacy_role
+-            FROM principals
+-            WHERE principal_id = :pid AND org_id = :org_id AND workspace_id = :ws_id
+-            """
+-        ),
+-        {"pid": principal_id, "org_id": org_id, "ws_id": workspace_id},
+-    ).first()
+-    if row is None:
+-        return RbacDecision(allowed=False, reason="principal_not_in_workspace", mode="legacy")
+-    role = str(row[0])
+-    if action in LEGACY_ROLE_ACTIONS.get(role, frozenset()):
+-        return RbacDecision(allowed=True, reason=f"rbac_v1_{role}", mode="legacy")
+-    return RbacDecision(allowed=False, reason="rbac_v1_denied", mode="legacy")
++from app.audit_chain import append_audit_event
++from app.rbac_policy import (
++    LEGACY_ROLE_ACTIONS,
++    V2_ROLE_ACTIONS,
++    RbacDecision,
++    evaluate_legacy_rbac,
++    evaluate_v2_rbac,
++    upsert_v2_binding,
++)
++
++__all__ = [
++    "LEGACY_ROLE_ACTIONS",
++    "V2_ROLE_ACTIONS",
++    "RbacDecision",
++    "cutover_org_rbac",
++    "evaluate_legacy_rbac",
++    "evaluate_with_shadow",
++    "get_shadow_report",
++    "rollback_org_rbac",
++    "upsert_v2_binding",
++]
+ 
+ 
+ def evaluate_with_shadow(
+@@ -73,47 +43,172 @@ def evaluate_with_shadow(
+     entitlement_reason: str,
+     now: datetime,
+ ) -> tuple[bool, str]:
+-    """V1 baseline simply intersects entitlement and legacy V1 RBAC without shadow diffing."""
+-    _ = (feature, now)
+-    if not entitlement_allowed:
+-        return False, entitlement_reason
+-    rbac = evaluate_legacy_rbac(
+-        conn,
+-        org_id=org_id,
+-        workspace_id=workspace_id,
+-        principal_id=principal_id,
+-        action=action,
+-    )
+-    if not rbac.allowed:
+-        return False, rbac.reason
+-    return True, entitlement_reason
++    """Evaluate RBAC respecting org rbac_mode; shadow mode NEVER mutates live V1 allow/deny."""
++    org_row = conn.execute(
++        text("SELECT rbac_mode, rbac_policy_version FROM organizations WHERE org_id = :org_id"),
++        {"org_id": org_id},
++    ).first()
++    mode = str(org_row[0]) if org_row is not None else "legacy"
++    policy_ver = int(org_row[1]) if org_row is not None else 1
+ 
++    v1_rbac = evaluate_legacy_rbac(
++        conn, org_id=org_id, workspace_id=workspace_id, principal_id=principal_id, action=action
++    )
++    v1_allowed = entitlement_allowed and v1_rbac.allowed
++    v1_reason = (
++        entitlement_reason
++        if not entitlement_allowed
++        else (entitlement_reason if v1_rbac.allowed else v1_rbac.reason)
++    )
++    if mode == "legacy" or org_row is None:
++        return v1_allowed, v1_reason
+ 
+-def upsert_v2_binding(
+-    conn: Connection,
+-    *,
+-    org_id: str,
+-    workspace_id: str,
+-    principal_id: str,
+-    role_v2: str,
+-    now: datetime,
+-) -> dict[str, Any]:
+-    _ = (conn, org_id, workspace_id, principal_id, role_v2, now)
+-    raise NotImplementedError("Wave 3 RBAC V2 bindings are not implemented in V1 baseline")
++    v2_rbac = evaluate_v2_rbac(
++        conn, org_id=org_id, workspace_id=workspace_id, principal_id=principal_id, action=action
++    )
++    v2_allowed = entitlement_allowed and v2_rbac.allowed
++    v2_reason = (
++        entitlement_reason
++        if not entitlement_allowed
++        else (entitlement_reason if v2_rbac.allowed else v2_rbac.reason)
++    )
++    if mode == "shadow":
++        conn.execute(
++            text(
++                """
++                INSERT INTO rbac_shadow_diffs (
++                    org_id, workspace_id, principal_id, feature, action,
++                    policy_version, v1_allowed, v2_allowed, is_mismatch,
++                    v1_reason, v2_reason, evaluated_at
++                ) VALUES (
++                    :org_id, :ws_id, :pid, :feature, :action,
++                    :pver, :v1_a, :v2_a, :mis, :v1_r, :v2_r, :now
++                )
++                """
++            ),
++            {
++                "org_id": org_id,
++                "ws_id": workspace_id,
++                "pid": principal_id,
++                "feature": feature,
++                "action": action,
++                "pver": policy_ver,
++                "v1_a": v1_allowed,
++                "v2_a": v2_allowed,
++                "mis": v1_allowed != v2_allowed,
++                "v1_r": v1_reason,
++                "v2_r": v2_reason,
++                "now": now,
++            },
++        )
++        return v1_allowed, v1_reason
++    return v2_allowed, v2_reason
+ 
+ 
+ def get_shadow_report(conn: Connection, *, org_id: str) -> dict[str, Any]:
+-    _ = (conn, org_id)
+-    raise NotImplementedError("Wave 3 RBAC shadow report is not implemented in V1 baseline")
++    """Summarize shadow parity metrics for the organization's active policy_version."""
++    org = conn.execute(
++        text("SELECT rbac_mode, rbac_policy_version FROM organizations WHERE org_id = :org_id"),
++        {"org_id": org_id},
++    ).first()
++    if org is None:
++        raise KeyError(f"organization not found: {org_id}")
++    mode, pver = str(org[0]), int(org[1])
++    agg = conn.execute(
++        text(
++            "SELECT COUNT(*), COUNT(*) FILTER (WHERE is_mismatch) "
++            "FROM rbac_shadow_diffs WHERE org_id = :org_id AND policy_version = :pver"
++        ),
++        {"org_id": org_id, "pver": pver},
++    ).first()
++    total = int(agg[0]) if agg else 0
++    mismatches = int(agg[1]) if agg else 0
++    parity = 1.0 if total == 0 else round((total - mismatches) / total, 6)
++    recent = conn.execute(
++        text(
++            "SELECT workspace_id, principal_id, feature, action, v1_allowed, v2_allowed, "
++            "is_mismatch, v1_reason, v2_reason FROM rbac_shadow_diffs "
++            "WHERE org_id = :org_id AND policy_version = :pver ORDER BY diff_id DESC LIMIT 20"
++        ),
++        {"org_id": org_id, "pver": pver},
++    ).fetchall()
++    return {
++        "org_id": org_id,
++        "rbac_mode": mode,
++        "policy_version": pver,
++        "total_evaluations": total,
++        "mismatch_count": mismatches,
++        "parity_rate": parity,
++        "ready_for_cutover": total >= 10 and mismatches == 0,
++        "recent_diffs": [
++            {
++                "workspace_id": str(r[0]),
++                "principal_id": str(r[1]),
++                "feature": str(r[2]),
++                "action": str(r[3]),
++                "v1_allowed": bool(r[4]),
++                "v2_allowed": bool(r[5]),
++                "is_mismatch": bool(r[6]),
++                "v1_reason": str(r[7]),
++                "v2_reason": str(r[8]),
++            }
++            for r in recent
++        ],
++    }
+ 
+ 
+ def cutover_org_rbac(
+     conn: Connection, *, org_id: str, min_samples: int, now: datetime
+ ) -> dict[str, Any]:
+-    _ = (conn, org_id, min_samples, now)
+-    raise NotImplementedError("Wave 3 RBAC cutover is not implemented in V1 baseline")
++    """Promote org to enforced V2 RBAC only when sample count and 0-mismatch gate pass."""
++    report = get_shadow_report(conn, org_id=org_id)
++    if report["total_evaluations"] < min_samples or report["mismatch_count"] > 0:
++        raise RuntimeError(
++            f"cutover blocked: samples={report['total_evaluations']}/{min_samples}, "
++            f"mismatches={report['mismatch_count']}"
++        )
++    conn.execute(
++        text("UPDATE organizations SET rbac_mode = 'enforced' WHERE org_id = :org_id"),
++        {"org_id": org_id},
++    )
++    append_audit_event(
++        conn,
++        org_id=org_id,
++        event_type="RBAC_CUTOVER",
++        reason="rbac_v2_enforced",
++        created_at=now,
++        payload={
++            "policy_version": report["policy_version"],
++            "verified_samples": report["total_evaluations"],
++            "mismatch_count": 0,
++        },
++    )
++    return {
++        "org_id": org_id,
++        "rbac_mode": "enforced",
++        "policy_version": report["policy_version"],
++        "verified_samples": report["total_evaluations"],
++        "mismatch_count": 0,
++    }
+ 
+ 
+ def rollback_org_rbac(conn: Connection, *, org_id: str, now: datetime) -> dict[str, Any]:
+-    _ = (conn, org_id, now)
+-    raise NotImplementedError("Wave 3 RBAC rollback is not implemented in V1 baseline")
++    """Safely revert organization from enforced back to shadow mode."""
++    org = conn.execute(
++        text("SELECT org_id FROM organizations WHERE org_id = :org_id"), {"org_id": org_id}
++    ).first()
++    if org is None:
++        raise KeyError(f"organization not found: {org_id}")
++    conn.execute(
++        text("UPDATE organizations SET rbac_mode = 'shadow' WHERE org_id = :org_id"),
++        {"org_id": org_id},
++    )
++    append_audit_event(
++        conn,
++        org_id=org_id,
++        event_type="RBAC_ROLLBACK",
++        reason="rbac_reverted_to_shadow",
++        created_at=now,
++        payload={"rbac_mode": "shadow"},
++    )
++    return {"org_id": org_id, "rbac_mode": "shadow"}

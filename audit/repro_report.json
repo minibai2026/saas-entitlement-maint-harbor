@@ -1,0 +1,15 @@
+{
+  "identical_across_builds": true,
+  "identical_across_runs": true,
+  "invoices": 400,
+  "organizations": 40,
+  "principals": 320,
+  "prior_build_sha256": "4430c83aedec1ea1bb68c366501d3d44dd85771e6dbbb36598d96b96c0c60dca",
+  "run1_sha256": "4430c83aedec1ea1bb68c366501d3d44dd85771e6dbbb36598d96b96c0c60dca",
+  "run2_sha256": "4430c83aedec1ea1bb68c366501d3d44dd85771e6dbbb36598d96b96c0c60dca",
+  "seed": 171502,
+  "status": "PASS",
+  "total_usage_invoice_events": 4000,
+  "usage_events": 3600,
+  "workspaces": 160
+}

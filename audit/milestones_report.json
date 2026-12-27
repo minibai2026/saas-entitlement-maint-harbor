@@ -1,0 +1,98 @@
+{
+  "acyclic": true,
+  "checkpoints": {
+    "m1": {
+      "checkpoint_dir": "/root/wave2_builds/saas_entitlement_maint_harbor/checkpoints/m1",
+      "exists": true,
+      "script": "/root/wave2_builds/saas_entitlement_maint_harbor/checkpoints/m1/verify.sh"
+    },
+    "m2": {
+      "checkpoint_dir": "/root/wave2_builds/saas_entitlement_maint_harbor/checkpoints/m2",
+      "exists": true,
+      "script": "/root/wave2_builds/saas_entitlement_maint_harbor/checkpoints/m2/verify.sh"
+    },
+    "m3": {
+      "checkpoint_dir": "/root/wave2_builds/saas_entitlement_maint_harbor/checkpoints/m3",
+      "exists": true,
+      "script": "/root/wave2_builds/saas_entitlement_maint_harbor/checkpoints/m3/verify.sh"
+    },
+    "m4": {
+      "checkpoint_dir": "/root/wave2_builds/saas_entitlement_maint_harbor/checkpoints/m4",
+      "exists": true,
+      "script": "/root/wave2_builds/saas_entitlement_maint_harbor/checkpoints/m4/verify.sh"
+    }
+  },
+  "cycle_nodes": [],
+  "dag_path": "/root/wave2_builds/saas_entitlement_maint_harbor/milestones/DAG.json",
+  "errors": [],
+  "milestone_count": 4,
+  "replay_executed": true,
+  "replay_results": {
+    "m1": {
+      "duration_ms": 6306.57,
+      "exit_code": 0,
+      "passed": true,
+      "script": "/root/wave2_builds/saas_entitlement_maint_harbor/checkpoints/m1/verify.sh",
+      "stderr_tail": " Container ch17150-db-1 Running \n Container ch17150-db-1 Waiting \n Container ch17150-db-1 Healthy \n Container ch17150-db-1 Running \n Container ch17150-db-1 Waiting \n Container ch17150-db-1 Healthy \n Container ch17150-grader-run-a455f5798dba Creating \n Container ch17150-grader-run-a455f5798dba Created \n",
+      "stdout_tail": ".                                                                        [100%]\n1 passed, 4 deselected in 3.54s\n"
+    },
+    "m2": {
+      "duration_ms": 9808.93,
+      "exit_code": 0,
+      "passed": true,
+      "script": "/root/wave2_builds/saas_entitlement_maint_harbor/checkpoints/m2/verify.sh",
+      "stderr_tail": " Container ch17150-db-1 Running \n Container ch17150-db-1 Waiting \n Container ch17150-db-1 Healthy \n Container ch17150-db-1 Running \n Container ch17150-db-1 Waiting \n Container ch17150-db-1 Healthy \n Container ch17150-grader-run-26bdc4d39438 Creating \n Container ch17150-grader-run-26bdc4d39438 Created \n",
+      "stdout_tail": "..                                                                       [100%]\n2 passed, 3 deselected in 7.09s\n"
+    },
+    "m3": {
+      "duration_ms": 17728.2,
+      "exit_code": 0,
+      "passed": true,
+      "script": "/root/wave2_builds/saas_entitlement_maint_harbor/checkpoints/m3/verify.sh",
+      "stderr_tail": " Container ch17150-db-1 Running \n Container ch17150-db-1 Waiting \n Container ch17150-db-1 Healthy \n Container ch17150-db-1 Running \n Container ch17150-db-1 Waiting \n Container ch17150-db-1 Healthy \n Container ch17150-grader-run-041c14dd4e7e Creating \n Container ch17150-grader-run-041c14dd4e7e Created \n",
+      "stdout_tail": "....                                                                     [100%]\n4 passed, 1 deselected in 14.96s\n"
+    },
+    "m4": {
+      "duration_ms": 23303.4,
+      "exit_code": 0,
+      "passed": true,
+      "script": "/root/wave2_builds/saas_entitlement_maint_harbor/checkpoints/m4/verify.sh",
+      "stderr_tail": " Container ch17150-db-1 Running \n Container ch17150-db-1 Waiting \n Container ch17150-db-1 Healthy \n Container ch17150-db-1 Running \n Container ch17150-db-1 Waiting \n Container ch17150-db-1 Healthy \n Container ch17150-grader-run-b9414dee8da1 Creating \n Container ch17150-grader-run-b9414dee8da1 Created \n",
+      "stdout_tail": ".....                                                                    [100%]\n5 passed in 20.32s\n"
+    }
+  },
+  "repo_root": "/root/wave2_builds/saas_entitlement_maint_harbor",
+  "status": "PASS",
+  "topological_order": [
+    "m1",
+    "m2",
+    "m3",
+    "m4"
+  ],
+  "trace": {
+    "errors": [],
+    "path": "/root/wave2_builds/saas_entitlement_maint_harbor/milestones/trace.jsonl",
+    "summary": {
+      "event_count": 8,
+      "milestones_covered": [
+        "m1",
+        "m2",
+        "m3",
+        "m4"
+      ],
+      "milestones_uncovered": [],
+      "per_milestone_events": {
+        "m1": 2,
+        "m2": 2,
+        "m3": 2,
+        "m4": 2
+      },
+      "total_input_tokens": 40510,
+      "total_output_tokens": 20010,
+      "total_wait_ms": 14522.9
+    },
+    "valid": true,
+    "warnings": []
+  },
+  "warnings": []
+}

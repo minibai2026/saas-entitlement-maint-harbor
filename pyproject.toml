@@ -1,0 +1,30 @@
+[project]
+name = "saas-entitlement-maint-harbor"
+version = "1.0.0"
+description = "Harbor B4 multi-wave maintenance benchmark for multi-tenant SaaS entitlements, proration, RBAC shadow migration, and GDPR DEK erasure"
+requires-python = ">=3.12"
+license = {text = "MIT"}
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = [
+    "app",
+    "fixtures",
+    "conftest",
+    "http_helpers",
+    "wave_checks",
+    "wave12_checks",
+    "wave3_checks",
+    "wave4_checks",
+    "mutant_catalog",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

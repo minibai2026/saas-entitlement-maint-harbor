@@ -1,0 +1,158 @@
+ Container ch17150-db-1 Running 
+ Container ch17150-db-1 Waiting 
+ Container ch17150-db-1 Healthy 
+ Container ch17150-grader-run-bc6673cdcb26 Creating 
+ Container ch17150-grader-run-bc6673cdcb26 Created 
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-8.3.4, pluggy-1.7.0 -- /usr/local/bin/python3.12
+cachedir: /tmp/pytest_cache
+rootdir: /tests
+plugins: anyio-4.16.0
+collecting ... collected 5 items
+
+../tests/test_outputs.py::test_m1_seed_frozen_v1_authorize_and_audit_chain PASSED [ 20%]
+../tests/test_outputs.py::test_m2_hierarchical_overrides_hard_deny_caps_expiry_and_isolation FAILED [ 40%]
+../tests/test_outputs.py::test_m3_exact_decimal_proration_coupling_and_reconciliation FAILED [ 60%]
+../tests/test_outputs.py::test_m3_rbac_shadow_non_mutating_cutover_and_rollback FAILED [ 80%]
+../tests/test_outputs.py::test_m4_gdpr_dek_erasure_aead_and_unbroken_v1_audit_chain FAILED [100%]
+
+=================================== FAILURES ===================================
+______ test_m2_hierarchical_overrides_hard_deny_caps_expiry_and_isolation ______
+
+seeded_db = {'dataset_sha256': '', 'invoices': 400, 'organizations': 40, 'principals': 320, ...}
+
+    def test_m2_hierarchical_overrides_hard_deny_caps_expiry_and_isolation(
+        seeded_db: dict[str, Any],
+    ) -> None:
+        """M2: Plan -> Org -> Workspace overrides, hard_deny, org caps, expiry, and isolation."""
+        _ = seeded_db
+>       run_m2_checks()
+
+/tests/test_outputs.py:23: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def run_m2_checks() -> None:
+        """Verify Plan -> Org -> Workspace overrides, hard_deny, org caps, expiry, and isolation."""
+        with live_server() as (url, _):
+            st_x, _ = http_json(
+                url,
+                "PUT",
+                "/v2/entitlements/overrides",
+                {
+                    "org_id": "org-001",
+                    "workspace_id": "ws-002-1",
+                    "feature": "sso_saml",
+                    "effect": "allow",
+                    "limit_value": 100,
+                },
+            )
+>           assert st_x == 403
+E           AssertionError
+
+/tests/wave12_checks.py:104: AssertionError
+_________ test_m3_exact_decimal_proration_coupling_and_reconciliation __________
+
+seeded_db = {'dataset_sha256': '', 'invoices': 400, 'organizations': 40, 'principals': 320, ...}
+
+    def test_m3_exact_decimal_proration_coupling_and_reconciliation(
+        seeded_db: dict[str, Any],
+    ) -> None:
+        """M3a: Exact Decimal ROUND_HALF_EVEN sub-day proration, idempotency, Wave 2 coupling."""
+        _ = seeded_db
+>       run_m3_proration_checks()
+
+/tests/test_outputs.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def run_m3_proration_checks() -> None:
+        """Verify exact Decimal ROUND_HALF_EVEN sub-day proration, idempotency, and Wave 2 coupling."""
+        engine = build_engine(get_dsn())
+        try:
+            with engine.begin() as conn:
+                conn.execute(text("UPDATE subscriptions SET seats = 5 WHERE org_id = 'org-005'"))
+        finally:
+            engine.dispose()
+    
+        with live_server() as (url, _):
+            eff_ts = "2026-06-30T20:24:00+00:00"
+            st, p1 = http_json(
+                url,
+                "POST",
+                "/v2/billing/proration/preview",
+                {
+                    "org_id": "org-005",
+                    "new_plan_id": "starter",
+                    "new_seats": 10,
+                    "effective_at": eff_ts,
+                },
+            )
+            assert st == 200
+            assert p1["remaining_seconds"] == 12960 and p1["total_seconds"] == 2592000
+>           assert p1["unused_credit_usd"] == "-0.24"
+E           AssertionError
+
+/tests/wave3_checks.py:38: AssertionError
+____________ test_m3_rbac_shadow_non_mutating_cutover_and_rollback _____________
+
+seeded_db = {'dataset_sha256': '', 'invoices': 400, 'organizations': 40, 'principals': 320, ...}
+
+    def test_m3_rbac_shadow_non_mutating_cutover_and_rollback(seeded_db: dict[str, Any]) -> None:
+        """M3b: Shadow RBAC never mutates live V1, cutover parity gate, enforcement, and rollback."""
+        _ = seeded_db
+>       run_m3_rbac_shadow_checks()
+
+/tests/test_outputs.py:37: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def run_m3_rbac_shadow_checks() -> None:
+        """Verify shadow RBAC never mutates live V1, cutover parity gate, enforcement, and rollback."""
+        with live_server() as (url, _):
+            st_b, _ = http_json(
+                url,
+                "PUT",
+                "/v2/rbac/bindings",
+                {
+                    "org_id": "org-010",
+                    "workspace_id": "ws-010-2",
+                    "principal_id": "usr-074",
+                    "role_v2": "restricted_guest",
+                },
+            )
+>           assert st_b == 200
+E           AssertionError
+
+/tests/wave3_checks.py:97: AssertionError
+__________ test_m4_gdpr_dek_erasure_aead_and_unbroken_v1_audit_chain ___________
+
+seeded_db = {'dataset_sha256': '', 'invoices': 400, 'organizations': 40, 'principals': 320, ...}
+
+    def test_m4_gdpr_dek_erasure_aead_and_unbroken_v1_audit_chain(
+        seeded_db: dict[str, Any],
+    ) -> None:
+        """M4: AES-256-GCM AAD vault, atomic DEK erasure, zero PII left, unbroken V1 + audit chain."""
+        _ = seeded_db
+>       run_m4_gdpr_erasure_checks()
+
+/tests/test_outputs.py:45: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def run_m4_gdpr_erasure_checks() -> None:
+        """Verify AES-256-GCM AAD binding, atomic DEK erasure, zero PII left, unbroken V1 + chain."""
+        marker_name = "Canary Contact 015"
+        marker_email = "gdpr-canary-015@synthetic.example"
+        marker_addr = "999 Erasure Plaza Unit 15"
+        engine = build_engine(get_dsn())
+        try:
+            with live_server() as (url, _):
+                st0, c0 = http_json(url, "GET", "/v2/vault/orgs/org-015/contact")
+                assert st0 == 200 and c0["contact_email"] == "billing-org015@synthetic.example"
+>               assert c0["key_version"] >= 1
+E               AssertionError
+
+/tests/wave4_checks.py:24: AssertionError
+=========================== short test summary info ============================
+FAILED ../tests/test_outputs.py::test_m2_hierarchical_overrides_hard_deny_caps_expiry_and_isolation
+FAILED ../tests/test_outputs.py::test_m3_exact_decimal_proration_coupling_and_reconciliation
+FAILED ../tests/test_outputs.py::test_m3_rbac_shadow_non_mutating_cutover_and_rollback
+FAILED ../tests/test_outputs.py::test_m4_gdpr_dek_erasure_aead_and_unbroken_v1_audit_chain
+========================= 4 failed, 1 passed in 17.50s =========================

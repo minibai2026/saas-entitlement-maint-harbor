@@ -1,0 +1,280 @@
+{
+  "mutants": [
+    {
+      "description": "Disable prev_hash chain continuity check in verify_audit_chain.",
+      "diff": "--- a/app/audit_chain.py\n+++ b/app/audit_chain.py\n@@ -131,3 +131,3 @@\n         created_at = row[7]\n-        if prev_hash != expected_prev:\n+        if False:\n             return {\"valid\": False, \"checked_rows\": checked, \"broken_seq\": seq}",
+      "duration_ms": 11393.56,
+      "evidence_line": "/tests/wave12_checks.py:80: AssertionError",
+      "exit_code": 1,
+      "file": "app/audit_chain.py",
+      "module": "audit_chain",
+      "mutant_id": "M01",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Omit prev_hash from SHA-256 entry_hash computation.",
+      "diff": "--- a/app/audit_chain.py\n+++ b/app/audit_chain.py\n@@ -42,3 +42,3 @@\n     material = (\n-        f\"{seq}|{prev_hash}|{org_id}|{event_type}|{decision_id}|{payload_digest}|{ts_iso}\"\n+        f\"{seq}|0|{org_id}|{event_type}|{decision_id}|{payload_digest}|{ts_iso}\"\n     )",
+      "duration_ms": 11811.27,
+      "evidence_line": "/tests/wave12_checks.py:69: AssertionError",
+      "exit_code": 1,
+      "file": "app/audit_chain.py",
+      "module": "audit_chain",
+      "mutant_id": "M02",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Allow negative backward VirtualClock.advance without raising ValueError.",
+      "diff": "--- a/app/clock.py\n+++ b/app/clock.py\n@@ -65,3 +65,3 @@\n         \"\"\"Advance virtual clock forward by a non-negative number of seconds.\"\"\"\n-        if seconds < 0:\n+        if seconds < -999999:\n             raise ValueError(f\"VirtualClock cannot advance by negative seconds: {seconds}\")",
+      "duration_ms": 11562.38,
+      "evidence_line": "FAILED ../tests/test_outputs.py::test_m1_seed_frozen_v1_authorize_and_audit_chain",
+      "exit_code": 1,
+      "file": "app/clock.py",
+      "module": "clock",
+      "mutant_id": "M03",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Return non-zero effective_limit on denied frozen V1 /v1/authorize response.",
+      "diff": "--- a/app/authorize_api.py\n+++ b/app/authorize_api.py\n@@ -60,3 +60,3 @@\n             )\n-            eff_limit = res.effective_limit if allowed else 0\n+            eff_limit = res.effective_limit if allowed else 1\n             pii_ct, pii_nonce = encrypt_audit_pii_snapshot(",
+      "duration_ms": 12284.07,
+      "evidence_line": "/tests/wave_checks.py:35: AssertionError",
+      "exit_code": 1,
+      "file": "app/authorize_api.py",
+      "module": "authorize_api",
+      "mutant_id": "M04",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Bypass tenant_erased guard in resolve_entitlement.",
+      "diff": "--- a/app/entitlement_tree.py\n+++ b/app/entitlement_tree.py\n@@ -50,3 +50,3 @@\n     plan_id, org_status = str(org_row[0]), str(org_row[1])\n-    if org_status == \"erased\":\n+    if False:\n         return EntitlementResolution(False, 0, \"tenant_guard\", \"tenant_erased\", [])",
+      "duration_ms": 11788.41,
+      "evidence_line": "/tests/wave4_checks.py:105: AssertionError",
+      "exit_code": 1,
+      "file": "app/entitlement_tree.py",
+      "module": "entitlement_tree",
+      "mutant_id": "M05",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Skip cross-tenant workspace ownership check in resolve_entitlement.",
+      "diff": "--- a/app/entitlement_tree.py\n+++ b/app/entitlement_tree.py\n@@ -59,3 +59,3 @@\n     ).first()\n-    if ws_row is None or str(ws_row[0]) != org_id:\n+    if ws_row is None:\n         return EntitlementResolution(",
+      "duration_ms": 11781.75,
+      "evidence_line": "/tests/wave12_checks.py:113: AssertionError",
+      "exit_code": 1,
+      "file": "app/entitlement_tree.py",
+      "module": "entitlement_tree",
+      "mutant_id": "M06",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Allow workspace allow override to bypass org hard_deny guardrail.",
+      "diff": "--- a/app/entitlement_tree.py\n+++ b/app/entitlement_tree.py\n@@ -134,3 +134,3 @@\n         layers.append({\"scope\": \"workspace\", \"effect\": effect, \"limit_value\": limit_val})\n-        if org_hard_deny:\n+        if False:\n             return EntitlementResolution(False, 0, \"org\", \"org_hard_deny\", layers)",
+      "duration_ms": 12632.58,
+      "evidence_line": "/tests/wave12_checks.py:180: AssertionError",
+      "exit_code": 1,
+      "file": "app/entitlement_tree.py",
+      "module": "entitlement_tree",
+      "mutant_id": "M07",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Skip org cap_enforced limit clamping for workspace overrides.",
+      "diff": "--- a/app/entitlement_tree.py\n+++ b/app/entitlement_tree.py\n@@ -142,3 +142,3 @@\n             candidate = eff_limit if limit_val is None else limit_val\n-            if org_cap is not None:\n+            if False:\n                 candidate = min(candidate, org_cap)",
+      "duration_ms": 11728.54,
+      "evidence_line": "/tests/wave12_checks.py:214: AssertionError",
+      "exit_code": 1,
+      "file": "app/entitlement_tree.py",
+      "module": "entitlement_tree",
+      "mutant_id": "M08",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Ignore effective_from future start window on entitlement overrides.",
+      "diff": "--- a/app/entitlement_tree.py\n+++ b/app/entitlement_tree.py\n@@ -26,3 +26,3 @@\n ) -> bool:\n-    if effective_from is not None and parse_utc(effective_from) > now:\n+    if False:\n         return False",
+      "duration_ms": 12311.9,
+      "evidence_line": "/tests/wave12_checks.py:234: AssertionError",
+      "exit_code": 1,
+      "file": "app/entitlement_tree.py",
+      "module": "entitlement_tree",
+      "mutant_id": "M09",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Ignore expires_at expiration cutoff on entitlement overrides.",
+      "diff": "--- a/app/entitlement_tree.py\n+++ b/app/entitlement_tree.py\n@@ -28,3 +28,3 @@\n         return False\n-    if expires_at is not None and parse_utc(expires_at) <= now:\n+    if False:\n         return False",
+      "duration_ms": 10747.58,
+      "evidence_line": "/tests/wave12_checks.py:240: AssertionError",
+      "exit_code": 1,
+      "file": "app/entitlement_tree.py",
+      "module": "entitlement_tree",
+      "mutant_id": "M10",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Skip cross-tenant workspace ownership validation in upsert_override.",
+      "diff": "--- a/app/entitlement_tree.py\n+++ b/app/entitlement_tree.py\n@@ -178,3 +178,3 @@\n         ).first()\n-        if ws is None or str(ws[0]) != org_id:\n+        if ws is None:\n             raise PermissionError(f\"workspace {workspace_id} does not belong to {org_id}\")",
+      "duration_ms": 12655.02,
+      "evidence_line": "/tests/wave12_checks.py:104: AssertionError",
+      "exit_code": 1,
+      "file": "app/entitlement_tree.py",
+      "module": "entitlement_tree",
+      "mutant_id": "M11",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Leave workspace deny override allowed=True instead of denying.",
+      "diff": "--- a/app/entitlement_tree.py\n+++ b/app/entitlement_tree.py\n@@ -137,3 +137,3 @@\n         if effect in (\"deny\", \"hard_deny\"):\n-            eff_allowed, eff_limit = False, 0\n+            eff_allowed, eff_limit = True, 0\n             winning_scope, reason = \"workspace\", \"workspace_override_deny\"",
+      "duration_ms": 11422.24,
+      "evidence_line": "/tests/wave12_checks.py:143: AssertionError",
+      "exit_code": 1,
+      "file": "app/entitlement_tree.py",
+      "module": "entitlement_tree",
+      "mutant_id": "M12",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Replace ROUND_HALF_EVEN with ROUND_HALF_UP in quantize_usd.",
+      "diff": "--- a/app/proration_math.py\n+++ b/app/proration_math.py\n@@ -25,3 +25,3 @@\n     \"\"\"Quantize a Decimal amount to 2 decimal places using Banker's Rounding.\"\"\"\n-    q = amount.quantize(CENT, rounding=ROUND_HALF_EVEN)\n+    q = amount.quantize(CENT, rounding=\"ROUND_HALF_UP\")\n     return ZERO if q == ZERO else q",
+      "duration_ms": 11204.36,
+      "evidence_line": "/tests/wave3_checks.py:38: AssertionError",
+      "exit_code": 1,
+      "file": "app/proration_math.py",
+      "module": "proration_math",
+      "mutant_id": "M13",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Use binary float division instead of exact Decimal ratio in proration.",
+      "diff": "--- a/app/proration_math.py\n+++ b/app/proration_math.py\n@@ -53,4 +53,8 @@\n \n-    unused_credit = quantize_usd(-(old_rate * rem_dec / total_dec))\n-    new_charge = quantize_usd(new_rate * rem_dec / total_dec)\n+    unused_credit = Decimal(\n+        f\"{-round(float(old_rate) * (remaining_seconds / total_seconds), 2):.2f}\"\n+    )\n+    new_charge = Decimal(\n+        f\"{round(float(new_rate) * (remaining_seconds / total_seconds), 2):.2f}\"\n+    )\n     net_delta = quantize_usd(new_charge + unused_credit)",
+      "duration_ms": 10665.23,
+      "evidence_line": "/tests/wave3_checks.py:39: AssertionError",
+      "exit_code": 1,
+      "file": "app/proration_math.py",
+      "module": "proration_math",
+      "mutant_id": "M14",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Truncate remaining period to whole days instead of exact UTC seconds.",
+      "diff": "--- a/app/proration_math.py\n+++ b/app/proration_math.py\n@@ -49,3 +49,3 @@\n     total_seconds = int((period_end - period_start).total_seconds())\n-    remaining_seconds = int((period_end - effective_at).total_seconds())\n+    remaining_seconds = (period_end - effective_at).days * 86400\n     total_dec = Decimal(total_seconds)",
+      "duration_ms": 11883.1,
+      "evidence_line": "/tests/wave3_checks.py:37: AssertionError",
+      "exit_code": 1,
+      "file": "app/proration_math.py",
+      "module": "proration_math",
+      "mutant_id": "M15",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Skip idempotency_key deduplication replay check in apply_proration.",
+      "diff": "--- a/app/proration_calc.py\n+++ b/app/proration_calc.py\n@@ -109,3 +109,3 @@\n     ).first()\n-    if existing is not None:\n+    if False:\n         p_s, p_e, eff = parse_utc(existing[6]), parse_utc(existing[7]), parse_utc(existing[8])",
+      "duration_ms": 10716.99,
+      "evidence_line": "/tests/wave3_checks.py:63: AssertionError",
+      "exit_code": 1,
+      "file": "app/proration_calc.py",
+      "module": "proration_calc",
+      "mutant_id": "M16",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Skip updating organizations.plan_id on proration apply (breaks Wave 2 coupling).",
+      "diff": "--- a/app/proration_calc.py\n+++ b/app/proration_calc.py\n@@ -174,3 +174,3 @@\n     conn.execute(\n-        text(\"UPDATE organizations SET plan_id = :p WHERE org_id = :org_id\"),\n+        text(\"UPDATE organizations SET plan_id = plan_id WHERE org_id = :org_id\"),\n         {\"p\": new_plan_id, \"org_id\": org_id},",
+      "duration_ms": 11529.4,
+      "evidence_line": "/tests/wave3_checks.py:76: AssertionError",
+      "exit_code": 1,
+      "file": "app/proration_calc.py",
+      "module": "proration_calc",
+      "mutant_id": "M17",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Skip updating open invoice proration_delta_usd on proration apply.",
+      "diff": "--- a/app/proration_calc.py\n+++ b/app/proration_calc.py\n@@ -185,3 +185,3 @@\n     ).first()\n-    if inv is not None:\n+    if False:\n         new_pror = quantize_usd(Decimal(str(inv[2])) + net_delta)",
+      "duration_ms": 10592.99,
+      "evidence_line": "/tests/wave3_checks.py:79: AssertionError",
+      "exit_code": 1,
+      "file": "app/proration_calc.py",
+      "module": "proration_calc",
+      "mutant_id": "M18",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Mutate live V1 decision using V2 result while organization is in shadow mode.",
+      "diff": "--- a/app/rbac_shadow.py\n+++ b/app/rbac_shadow.py\n@@ -103,3 +103,3 @@\n         )\n-        return v1_allowed, v1_reason\n+        return v2_allowed, v2_reason\n     return v2_allowed, v2_reason",
+      "duration_ms": 11178.35,
+      "evidence_line": "/tests/wave3_checks.py:106: AssertionError",
+      "exit_code": 1,
+      "file": "app/rbac_shadow.py",
+      "module": "rbac_shadow",
+      "mutant_id": "M19",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Allow RBAC cutover when shadow mismatch_count > 0.",
+      "diff": "--- a/app/rbac_shadow.py\n+++ b/app/rbac_shadow.py\n@@ -164,3 +164,3 @@\n     report = get_shadow_report(conn, org_id=org_id)\n-    if report[\"total_evaluations\"] < min_samples or report[\"mismatch_count\"] > 0:\n+    if report[\"total_evaluations\"] < min_samples:\n         raise RuntimeError(",
+      "duration_ms": 12442.38,
+      "evidence_line": "/tests/wave3_checks.py:112: AssertionError",
+      "exit_code": 1,
+      "file": "app/rbac_shadow.py",
+      "module": "rbac_shadow",
+      "mutant_id": "M20",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Allow RBAC cutover before min_samples threshold is reached.",
+      "diff": "--- a/app/rbac_shadow.py\n+++ b/app/rbac_shadow.py\n@@ -164,3 +164,3 @@\n     report = get_shadow_report(conn, org_id=org_id)\n-    if report[\"total_evaluations\"] < min_samples or report[\"mismatch_count\"] > 0:\n+    if report[\"mismatch_count\"] > 0:\n         raise RuntimeError(",
+      "duration_ms": 11410.94,
+      "evidence_line": "/tests/wave3_checks.py:135: AssertionError",
+      "exit_code": 1,
+      "file": "app/rbac_shadow.py",
+      "module": "rbac_shadow",
+      "mutant_id": "M21",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Fail to revert rbac_mode to shadow during rollback_org_rbac.",
+      "diff": "--- a/app/rbac_shadow.py\n+++ b/app/rbac_shadow.py\n@@ -202,3 +202,3 @@\n     conn.execute(\n-        text(\"UPDATE organizations SET rbac_mode = 'shadow' WHERE org_id = :org_id\"),\n+        text(\"UPDATE organizations SET rbac_mode = 'enforced' WHERE org_id = :org_id\"),\n         {\"org_id\": org_id},",
+      "duration_ms": 11336.35,
+      "evidence_line": "/tests/wave3_checks.py:180: AssertionError",
+      "exit_code": 1,
+      "file": "app/rbac_shadow.py",
+      "module": "rbac_shadow",
+      "mutant_id": "M22",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Omit tenant/record AEAD associated data binding in AES-256-GCM vault.",
+      "diff": "--- a/app/vault_crypto.py\n+++ b/app/vault_crypto.py\n@@ -53,3 +53,3 @@\n     \"\"\"Construct tenant- and record-bound AEAD associated data.\"\"\"\n-    return f\"{org_id}:{record_type}:{record_id}\".encode()\n+    return None\n ",
+      "duration_ms": 10613.61,
+      "evidence_line": "/tests/wave4_checks.py:57: AssertionError: expected 500 InvalidTag on AAD mismatch, got 404",
+      "exit_code": 1,
+      "file": "app/vault_crypto.py",
+      "module": "vault_crypto",
+      "mutant_id": "M23",
+      "status": "DETECTED"
+    },
+    {
+      "description": "Retain wrapped DEK in tenant_deks during GDPR crypto-erasure.",
+      "diff": "--- a/app/tenant_vault.py\n+++ b/app/tenant_vault.py\n@@ -159,3 +159,3 @@\n         text(\n-            \"UPDATE tenant_deks SET dek_wrapped = NULL, wrap_nonce = NULL, \"\n+            \"UPDATE tenant_deks SET wrap_nonce = wrap_nonce, \"\n             \"status = 'erased', erased_at = :now WHERE org_id = :org_id\"",
+      "duration_ms": 10145.81,
+      "evidence_line": "/tests/wave4_checks.py:84: AssertionError",
+      "exit_code": 1,
+      "file": "app/tenant_vault.py",
+      "module": "tenant_vault",
+      "mutant_id": "M24",
+      "status": "DETECTED"
+    }
+  ],
+  "schema_version": "1.0",
+  "status": "PASS",
+  "summary": {
+    "budget_seconds": 120.0,
+    "detected": 24,
+    "detection_rate": 1.0,
+    "elapsed_seconds": 114.98,
+    "min_detection_rate": 0.9,
+    "survived": 0,
+    "total_mutants": 24
+  },
+  "task_id": "saas_entitlement_maint_harbor"
+}

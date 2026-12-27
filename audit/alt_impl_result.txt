@@ -1,0 +1,31 @@
+ Container ch17150-db-1 Running 
+ Container ch17150-db-1 Waiting 
+ Container ch17150-db-1 Healthy 
+ Container ch17150-grader-run-8d464078913e Creating 
+ Container ch17150-grader-run-8d464078913e Created 
+patching file environment/alembic/versions/0002_hierarchical_overrides.py
+patching file environment/alembic/versions/0003_proration_and_rbac_shadow.py
+patching file environment/alembic/versions/0004_tenant_vault_erasure.py
+patching file environment/app/entitlement_tree.py
+patching file environment/app/proration_calc.py
+patching file environment/app/proration_fraction.py
+patching file environment/app/rbac_matrix.py
+patching file environment/app/rbac_shadow.py
+patching file environment/app/tenant_vault.py
+patching file environment/app/vault_envelope.py
+Applied alt_impl.patch cleanly to /tmp/ch17150_alt_jdl4ndeh
+All checks passed!
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-8.3.4, pluggy-1.7.0 -- /usr/local/bin/python3
+cachedir: /tmp/pytest_cache
+rootdir: /tests
+plugins: anyio-4.16.0
+collecting ... collected 5 items
+
+../tests/test_outputs.py::test_m1_seed_frozen_v1_authorize_and_audit_chain PASSED [ 20%]
+../tests/test_outputs.py::test_m2_hierarchical_overrides_hard_deny_caps_expiry_and_isolation PASSED [ 40%]
+../tests/test_outputs.py::test_m3_exact_decimal_proration_coupling_and_reconciliation PASSED [ 60%]
+../tests/test_outputs.py::test_m3_rbac_shadow_non_mutating_cutover_and_rollback PASSED [ 80%]
+../tests/test_outputs.py::test_m4_gdpr_dek_erasure_aead_and_unbroken_v1_audit_chain PASSED [100%]
+
+============================== 5 passed in 20.59s ==============================

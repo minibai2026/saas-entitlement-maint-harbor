@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0",
+  "task_id": "saas_entitlement_maint_harbor",
+  "description": "Coupled 4-wave SaaS multi-tenant maintenance DAG: frozen V1 baseline and seed=171502 (m1), hierarchical org/workspace overrides with hard_deny and caps (m2), exact Decimal ROUND_HALF_EVEN mid-cycle proration plus zero-downtime RBAC shadow migration (m3), and per-tenant AES-256-GCM DEK GDPR crypto-erasure preserving immutable SHA-256 audit chains and V1 /v1/authorize (m4).",
+  "milestones": [
+    {
+      "id": "m1",
+      "title": "Frozen V1 /v1/authorize Baseline, Alembic 0001 & Seed=171502 (4,000 Events)",
+      "depends_on": [],
+      "checkpoint_dir": "checkpoints/m1",
+      "checkpoint_script": "verify.sh",
+      "invariants": [
+        "Seed=171502 deterministically populates 40 orgs, 160 workspaces, 320 principals, 3,600 usage events, and 400 invoices (4,000 usage/invoice events) with identical SHA-256",
+        "Frozen V1 POST /v1/authorize emits exact V1 JSON contract and appends immutable SHA-256 hash-chained audit_log rows under monotonic VirtualClock"
+      ]
+    },
+    {
+      "id": "m2",
+      "title": "Hierarchical Org/Workspace Entitlement Overrides (Alembic 0002)",
+      "depends_on": ["m1"],
+      "checkpoint_dir": "checkpoints/m2",
+      "checkpoint_script": "verify.sh",
+      "invariants": [
+        "Plan -> Org -> Workspace precedence enforces org hard_deny guardrails, org cap_enforced clamping, VirtualClock temporal windows, and cross-tenant workspace isolation",
+        "POST /v1/authorize reflects effective hierarchical entitlements without altering V1 response schema"
+      ]
+    },
+    {
+      "id": "m3",
+      "title": "Exact Decimal Proration & Zero-Downtime RBAC Shadow Migration (Alembic 0003)",
+      "depends_on": ["m1", "m2"],
+      "checkpoint_dir": "checkpoints/m3",
+      "checkpoint_script": "verify.sh",
+      "invariants": [
+        "Second-level Decimal ROUND_HALF_EVEN proration eliminates float/day drift, enforces idempotent plan switches coupled to Wave 2 entitlements, and reconciles invoices with $0.00 drift",
+        "RBAC shadow mode records V1 vs V2 diffs without mutating live V1 decisions and blocks cutover until >=10 samples with 0 mismatches pass"
+      ]
+    },
+    {
+      "id": "m4",
+      "title": "Per-Tenant AES-256-GCM DEK Vault & GDPR Crypto-Erasure (Alembic 0004)",
+      "depends_on": ["m2", "m3"],
+      "checkpoint_dir": "checkpoints/m4",
+      "checkpoint_script": "verify.sh",
+      "invariants": [
+        "Online migration wraps per-tenant AES-256-GCM DEKs with tenant/record AAD and scrubs legacy plaintext PII",
+        "Atomic DEK crypto-erasure leaves zero recoverable PII in PostgreSQL, returns HTTP 410 on vault reads, keeps V1 /v1/authorize unbroken, and preserves 100% SHA-256 audit chain integrity"
+      ]
+    }
+  ]
+}

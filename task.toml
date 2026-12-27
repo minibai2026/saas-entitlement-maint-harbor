@@ -1,0 +1,49 @@
+id = "saas_entitlement_maint_harbor"
+name = "SaaS Multi-Tenant Entitlement, Proration, RBAC Shadow & GDPR Vault Maintenance Lab"
+category = "backend"
+track = "B4-saas-entitlement-proration-maintenance"
+difficulty = "expert"
+language = "python"
+seed = 171502
+license = "MIT"
+author = "DevTaroSolver <devtarosolver@users.noreply.local>"
+
+[runtime]
+python = "3.12"
+database = "postgres:16-alpine"
+cpus = 2
+memory_gb = 2.0
+offline = true
+network_policy = "internal_bridge_only"
+
+[dataset]
+organizations = 40
+workspaces = 160
+principals = 320
+usage_events = 3600
+invoices = 400
+total_usage_invoice_events = 4000
+
+[invariants]
+frozen_v1_authorize_route = "POST /v1/authorize"
+hierarchical_override_precedence = "plan_org_workspace_hard_deny_cap"
+proration_rounding_mode = "ROUND_HALF_EVEN"
+rbac_shadow_non_mutating = true
+rbac_cutover_min_samples = 10
+rbac_cutover_max_mismatches = 0
+gdpr_dek_cipher = "AES-256-GCM"
+audit_chain_hash = "SHA-256"
+
+[milestones]
+dag = "milestones/DAG.json"
+trace = "milestones/trace.jsonl"
+checkpoints_dir = "checkpoints"
+
+[evaluation]
+instruction = "instruction.md"
+solution = "solution/solve.sh"
+patch = "solution/reference.patch"
+alt_patch = "solution/alt_impl.patch"
+tests = ["tests/test_outputs.py", "tests/test_anti_cheat.py"]
+verify_all = "audit/verify_all.sh"
+lightweight_check = "audit/lightweight_check.sh"
